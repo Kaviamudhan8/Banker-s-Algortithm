@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>Banker's Algorithm - Detailed Explanation</title>
+  <style>
+    /* ── Screen styles ── */
+    body { font-family: Georgia, serif; max-width: 860px; margin: 40px auto; padding: 0 24px; color: #1a1a1a; line-height: 1.75; background: #fff; }
+    h1 { text-align: center; font-size: 2em; color: #2c3e50; border-bottom: 3px solid #2980b9; padding-bottom: 10px; }
+    h2 { font-size: 1.4em; color: #2980b9; margin-top: 42px; border-left: 5px solid #2980b9; padding-left: 10px; }
+    h3 { font-size: 1.1em; color: #34495e; margin-top: 28px; }
+    p  { margin: 10px 0; }
+
+    /* ── Blockquote (examples / callouts) ── */
+    blockquote { background: #eaf4fb; border-left: 5px solid #2980b9; margin: 16px 0; padding: 10px 18px; border-radius: 0 6px 6px 0; }
+    blockquote p { margin: 4px 0; }
+
+    /* ── Tables ── */
+    table  { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 0.95em; }
+    th, td { border: 1px solid #bdc3c7; padding: 8px 14px; text-align: center; }
+    th     { background: #2980b9; color: #fff; }
+    tr:nth-child(even) td { background: #f2f8fd; }
+
+    /* ── Code / pre blocks ── */
+    code { background: #f0f0f0; padding: 1px 5px; border-radius: 3px; font-family: Consolas, monospace; font-size: 0.93em; }
+    pre  { background: #1e2a35; color: #ecf0f1; padding: 18px 20px; border-radius: 8px; overflow-x: auto; font-family: Consolas, monospace; font-size: 0.88em; line-height: 1.6; }
+    pre code { background: none; padding: 0; color: inherit; }
+
+    /* ── Horizontal rule ── */
+    hr { border: none; border-top: 2px solid #ecf0f1; margin: 36px 0; }
+
+    /* ── Print styles - used when saving to PDF ── */
+    @media print {
+      body        { margin: 0; padding: 20px; max-width: 100%; font-size: 12pt; }
+      h1          { font-size: 20pt; }
+      h2          { font-size: 14pt; page-break-after: avoid; }
+      h3          { font-size: 12pt; page-break-after: avoid; }
+      pre, table  { page-break-inside: avoid; }
+      blockquote  { page-break-inside: avoid; }
+      a           { text-decoration: none; color: inherit; }
+    }
+  </style>
+</head>
+<body>
+
+<h1>Banker's Algorithm - Very Detailed Explanation</h1>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>1. What Problem Does It Solve?</h2>
+
+<p>In an operating system, multiple processes run at the same time and compete for
+<strong>limited resources</strong> (CPU, memory, printers, disk drives, etc.).</p>
+
+<p>A <strong>deadlock</strong> happens when a group of processes are all waiting for each other to
+release resources, so none of them can ever move forward.</p>
+
+<blockquote>
+  <p><strong>Example of deadlock:</strong></p>
+  <p>• Process A holds a Printer and waits for a Scanner.</p>
+  <p>• Process B holds a Scanner and waits for a Printer.</p>
+  <p>→ Both wait forever. That's deadlock.</p>
+</blockquote>
+
+<p>The <strong>Banker's Algorithm</strong> (invented by Edsger Dijkstra, 1965) is a
+<strong>deadlock-avoidance</strong> algorithm.<br>
+Before granting any resource request, the OS asks:<br>
+<em>"If I give this resource right now, will the system still be able to finish ALL processes?"</em><br>
+If yes → grant it. If no → make the process wait.</p>
+
+<p>The name <strong>"Banker"</strong> comes from the analogy of a bank:
+a bank will not give out a loan if it might not be able to satisfy all its customers.</p>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>2. Key Terms &amp; Data Structures</h2>
+
+<table>
+  <tr><th>Term</th><th>Meaning</th></tr>
+  <tr><td><strong>Process</strong></td><td>A running program that needs resources (P0, P1, …)</td></tr>
+  <tr><td><strong>Resource Type</strong></td><td>A category of resource (R0 = CPU, R1 = memory, etc.)</td></tr>
+  <tr><td><strong>Available[R]</strong></td><td>How many free units of each resource currently exist</td></tr>
+  <tr><td><strong>Max[P][R]</strong></td><td>The maximum a process will EVER need (declared upfront)</td></tr>
+  <tr><td><strong>Allocation[P][R]</strong></td><td>What has already been given to each process</td></tr>
+  <tr><td><strong>Need[P][R]</strong></td><td>How much more each process might still request</td></tr>
+</table>
+
+<p>The key formula:</p>
+<pre><code>Need[i][j]  =  Max[i][j]  −  Allocation[i][j]</code></pre>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>3. The Two Sub-Algorithms</h2>
+
+<h3>3.1 Safety Algorithm</h3>
+
+<p>Determines whether the <strong>current state</strong> of the system is safe.<br>
+A <strong>safe state</strong> means there is at least one ordering of processes such that every process can finish.</p>
+
+<p><strong>Variables used:</strong></p>
+<ul>
+  <li><code>Work[R]</code> - starts as a copy of <code>Available</code>; grows as processes finish</li>
+  <li><code>Finish[P]</code> - boolean; <code>false</code> = not yet scheduled, <code>true</code> = scheduled</li>
+</ul>
+
+<p><strong>Steps:</strong></p>
+<pre><code>Step 1:  Work   = Available
+         Finish[i] = false  for all i
+
+Step 2:  Find any process i such that:
+           (a)  Finish[i] == false     (not yet done)
+           (b)  Need[i]  &lt;= Work       (we can satisfy it right now)
+
+         If no such i exists → go to Step 4
+
+Step 3:  Simulate process i finishing:
+           Work      = Work + Allocation[i]   (it releases what it held)
+           Finish[i] = true
+           Go back to Step 2
+
+Step 4:  If Finish[i] == true for ALL i  →  SAFE STATE
+         Otherwise                        →  UNSAFE STATE</code></pre>
+
+<h3>3.2 Resource-Request Algorithm</h3>
+
+<p>Used when a process <strong>actually asks</strong> for resources at runtime.<br>
+It temporarily pretends the request was granted, then calls the Safety Algorithm.</p>
+
+<pre><code>Request[i] = what process i is requesting right now
+
+Step 1:  If Request[i] &gt; Need[i]      → ERROR (exceeds declared max)
+Step 2:  If Request[i] &gt; Available    → Wait (not enough free resources)
+Step 3:  Pretend to allocate:
+           Available      = Available     - Request[i]
+           Allocation[i]  = Allocation[i] + Request[i]
+           Need[i]        = Need[i]       - Request[i]
+Step 4:  Run Safety Algorithm
+           If SAFE   → commit the allocation (keep the new state)
+           If UNSAFE → roll back to Step 3 state, make process wait</code></pre>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>4. Full Worked Example (5 Processes, 3 Resources)</h2>
+
+<p>This is the exact example used in the web app.</p>
+
+<h3>Input Data</h3>
+
+<p><strong>Total resources in the system:</strong> A = 10, B = 5, C = 7</p>
+
+<p><strong>Allocation matrix</strong> (what each process currently holds):</p>
+<table>
+  <tr><th>Process</th><th>A</th><th>B</th><th>C</th></tr>
+  <tr><td>P0</td><td>0</td><td>1</td><td>0</td></tr>
+  <tr><td>P1</td><td>2</td><td>0</td><td>0</td></tr>
+  <tr><td>P2</td><td>3</td><td>0</td><td>2</td></tr>
+  <tr><td>P3</td><td>2</td><td>1</td><td>1</td></tr>
+  <tr><td>P4</td><td>0</td><td>0</td><td>2</td></tr>
+</table>
+
+<p><strong>Maximum Need matrix</strong> (the most each process will ever request):</p>
+<table>
+  <tr><th>Process</th><th>A</th><th>B</th><th>C</th></tr>
+  <tr><td>P0</td><td>7</td><td>5</td><td>3</td></tr>
+  <tr><td>P1</td><td>3</td><td>2</td><td>2</td></tr>
+  <tr><td>P2</td><td>9</td><td>0</td><td>2</td></tr>
+  <tr><td>P3</td><td>2</td><td>2</td><td>2</td></tr>
+  <tr><td>P4</td><td>4</td><td>3</td><td>3</td></tr>
+</table>
+
+<p><strong>Available</strong> = Total − Sum(Allocation) = (10,5,7) − (7,2,5) = <strong>(3, 3, 2)</strong></p>
+
+<h3>Step A - Compute Need = Max − Allocation</h3>
+<table>
+  <tr><th>Process</th><th>A</th><th>B</th><th>C</th></tr>
+  <tr><td>P0</td><td>7</td><td>4</td><td>3</td></tr>
+  <tr><td>P1</td><td>1</td><td>2</td><td>2</td></tr>
+  <tr><td>P2</td><td>6</td><td>0</td><td>0</td></tr>
+  <tr><td>P3</td><td>0</td><td>1</td><td>1</td></tr>
+  <tr><td>P4</td><td>4</td><td>3</td><td>1</td></tr>
+</table>
+
+<h3>Step B - Run Safety Algorithm</h3>
+
+<p><strong>Work = [3, 3, 2]</strong></p>
+
+<p><strong>Pass 1</strong> — scan for eligible process:</p>
+<ul>
+  <li>P0: Need=[7,4,3]. Is [7,4,3] ≤ [3,3,2]? → 7 &gt; 3 → <strong>NO</strong></li>
+  <li>P1: Need=[1,2,2]. Is [1,2,2] ≤ [3,3,2]? → <strong>YES ✔</strong>
+    <br>Work = [3,3,2] + [2,0,0] = <strong>[5,3,2]</strong>, Finish[P1]=true, safeSeq=[P1]</li>
+</ul>
+
+<p><strong>Pass 2</strong> — Work = [5, 3, 2]:</p>
+<ul>
+  <li>P0: Need=[7,4,3]. 7 &gt; 5 → <strong>NO</strong></li>
+  <li>P2: Need=[6,0,0]. 6 &gt; 5 → <strong>NO</strong></li>
+  <li>P3: Need=[0,1,1]. Is [0,1,1] ≤ [5,3,2]? → <strong>YES ✔</strong>
+    <br>Work = [5,3,2] + [2,1,1] = <strong>[7,4,3]</strong>, Finish[P3]=true, safeSeq=[P1,P3]</li>
+</ul>
+
+<p><strong>Pass 3</strong> — Work = [7, 4, 3]:</p>
+<ul>
+  <li>P0: Need=[7,4,3]. Is [7,4,3] ≤ [7,4,3]? → <strong>YES ✔</strong>
+    <br>Work = [7,4,3] + [0,1,0] = <strong>[7,5,3]</strong>, Finish[P0]=true, safeSeq=[P1,P3,P0]</li>
+</ul>
+
+<p><strong>Pass 4</strong> — Work = [7, 5, 3]:</p>
+<ul>
+  <li>P2: Need=[6,0,0]. Is [6,0,0] ≤ [7,5,3]? → <strong>YES ✔</strong>
+    <br>Work = [7,5,3] + [3,0,2] = <strong>[10,5,5]</strong>, Finish[P2]=true, safeSeq=[P1,P3,P0,P2]</li>
+</ul>
+
+<p><strong>Pass 5</strong> — Work = [10, 5, 5]:</p>
+<ul>
+  <li>P4: Need=[4,3,1]. Is [4,3,1] ≤ [10,5,5]? → <strong>YES ✔</strong>
+    <br>Work = [10,5,5] + [0,0,2] = <strong>[10,5,7]</strong>, Finish[P4]=true</li>
+</ul>
+
+<blockquote>
+  <p><strong>Result: SAFE STATE ✔</strong><br>
+  Safe Sequence: <strong>P1 → P3 → P0 → P2 → P4</strong></p>
+</blockquote>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>5. Unsafe State Example</h2>
+
+<p>Change Available to <strong>(0, 0, 0)</strong> (no free resources at all).</p>
+<ul>
+  <li>Every process has Need &gt; Work → no process can be satisfied</li>
+  <li>No safe sequence exists → <strong>UNSAFE</strong> → OS would refuse any new request</li>
+</ul>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>6. Why Can There Be Multiple Safe Sequences?</h2>
+
+<p>At each scan, the algorithm picks the <strong>first eligible process</strong> it finds.<br>
+A different eligible process found first would produce a different (equally valid) sequence.<br>
+All safe sequences are correct — they all guarantee that every process can finish.</p>
+
+<blockquote>
+  <p>In the web-app example (P=5, R=3, Available=[2,1,0]):<br>
+  Both <strong>P1→P0→P2→P3→P4</strong> and <strong>P1→P4→P0→P2→P3</strong> are valid safe sequences.</p>
+</blockquote>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>7. Limitations of the Banker's Algorithm</h2>
+
+<table>
+  <tr><th>Limitation</th><th>Explanation</th></tr>
+  <tr><td>Processes must declare Max upfront</td><td>Not always realistic or possible</td></tr>
+  <tr><td>Fixed number of processes/resources</td><td>Can't handle dynamic process arrival</td></tr>
+  <tr><td>Time overhead</td><td>Safety check runs on every resource request (O(P²×R))</td></tr>
+  <tr><td>Conservative</td><td>May refuse a request even when it would actually be safe</td></tr>
+</table>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>8. Summary Flowchart</h2>
+
+<pre><code>Process requests resources
+         │
+         ▼
+  Request &gt; Need?  ──YES──▶  Error (exceeds declared max)
+         │ NO
+         ▼
+  Request &gt; Available?  ──YES──▶  Wait
+         │ NO
+         ▼
+  Pretend to allocate
+         │
+         ▼
+  Run Safety Algorithm
+         │
+    ┌────┴────┐
+   SAFE     UNSAFE
+    │          │
+  Commit    Roll back → Wait</code></pre>
+
+<hr>
+
+<!-- ═══════════════════════════════════════════════════════ -->
+<h2>9. File Structure of This Project</h2>
+
+<pre><code>Bankers_Algorithm/
+├── index.html        ← UI only  (HTML structure + CSS styling)
+├── banker.js         ← All JavaScript logic (algorithm + DOM helpers)
+├── EXPLANATION.md    ← This explanation in Markdown format
+└── EXPLANATION.html  ← This file (open in browser → Ctrl+P → Save as PDF)</code></pre>
+
+<blockquote>
+  <p><strong>To save as PDF:</strong> Open this file in any browser →
+  Press <strong>Ctrl+P</strong> → Change destination to <strong>"Save as PDF"</strong> → Click Save.</p>
+</blockquote>
+
+</body>
+</html>
